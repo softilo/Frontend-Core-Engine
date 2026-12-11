@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { siteConfig } from "../../config/site.config";
 import {
   SIGNIN_ROUTE,
@@ -23,6 +24,7 @@ import { parseApiResponse, type IApiResponse } from "./api.types";
  * Falls back to a silent refresh if the access token is missing/expired.
  */
 export const getSessionUser = async (): Promise<IAuthUser | null> => {
+  await connection();
   const accessToken = await getAccessToken();
   if (accessToken) {
     const verified = await verifyAccessToken(accessToken);

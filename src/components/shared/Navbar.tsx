@@ -14,6 +14,7 @@ import { getNavItemsByRole } from "../../config/navigation.config";
 import { getInitials } from "../../lib/formatters";
 import { logoutAction } from "../../services/core/auth.service";
 import type { IAuthUser } from "../../types/user";
+import { ThemeToggle } from "./ThemeToggle";
 
 export interface NavbarProps {
   user: IAuthUser;
@@ -80,8 +81,11 @@ export function Navbar({ user, onOpenSidebar }: NavbarProps) {
         </h1>
       </div>
 
-      {/* User Dropdown */}
-      <div className="relative" ref={menuRef}>
+      <div className="flex items-center gap-2.5">
+        <ThemeToggle />
+
+        {/* User Dropdown */}
+        <div className="relative" ref={menuRef}>
         <button
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
@@ -154,6 +158,7 @@ export function Navbar({ user, onOpenSidebar }: NavbarProps) {
             </button>
           </div>
         )}
+        </div>
       </div>
     </header>
   );

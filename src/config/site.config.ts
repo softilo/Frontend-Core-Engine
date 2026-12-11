@@ -10,6 +10,8 @@
  * ============================================================================
  */
 
+export type ThemeMode = "light" | "dark" | "system";
+
 export interface ISiteTheme {
   /** Any valid CSS color (hex, rgb, hsl, oklch). Injected as `--color-primary`. */
   primaryColor: string;
@@ -17,6 +19,10 @@ export interface ISiteTheme {
   secondaryColor: string;
   /** Injected as `--color-accent`. */
   accentColor: string;
+  /** Initial color mode when no user preference is saved (or when locked). */
+  defaultMode: ThemeMode;
+  /** When `false`, locks the entire app to `defaultMode` and hides theme switchers. */
+  allowModeToggle: boolean;
 }
 
 export interface ISiteFeatures {
@@ -57,15 +63,20 @@ export const siteConfig: ISiteConfig = {
   description:
     "Frontend Core Engine — a configurable foundation for SaaS portals and internal business software.",
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-  logoUrl: "/logo.svg",
+  logoUrl: "/logo.png",
   faviconUrl: "/favicon.ico",
   supportEmail: "support@example.com",
 
   // ── Theme (injected as CSS variables in the root layout) ─────────────────
   theme: {
-    primaryColor: "#4f46e5",
+    // Brand Palette (Executive Slate & Royal Blue default)
+    primaryColor: "#2563eb",
     secondaryColor: "#0f172a",
-    accentColor: "#f59e0b",
+    accentColor: "#0ea5e9",
+
+    // Color Mode Governance
+    defaultMode: "light",
+    allowModeToggle: true,
   },
 
   // ── Feature Flags (application mode switch) ───────────────────────────────

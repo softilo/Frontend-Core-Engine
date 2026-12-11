@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import type { CSSProperties } from "react";
+import { ThemeProvider } from "../components/shared/ThemeProvider";
 import { siteConfig } from "../config/site.config";
 import "./globals.css";
 
@@ -37,14 +38,29 @@ const themeVariables = {
   "--color-accent": siteConfig.theme.accentColor,
 } as CSSProperties;
 
+const themeInitScript = `(function(){try{var k=${JSON.stringify(
+  `${siteConfig.appSlug}_theme_mode`
+)},d=${JSON.stringify(siteConfig.theme.defaultMode)},a=${JSON.stringify(
+  siteConfig.theme.allowModeToggle
+)},m=a?localStorage.getItem(k):null,e=(m==="light"||m==="dark"||m==="system")?m:d,dark=e==="dark"||(e==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches),r=document.documentElement;r.classList.toggle("dark",dark);r.style.colorScheme=dark?"dark":"light";}catch(_){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const initialDarkClass =
+    siteConfig.theme.defaultMode === "dark" ? "dark" : "";
+
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       style={themeVariables}
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${initialDarkClass} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-background text-foreground">
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

@@ -26,7 +26,7 @@ export function OverviewStats({ stats }: OverviewStatsProps) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {stats.map((stat) => {
-        const Icon = stat.icon ? STAT_ICON_MAP[stat.icon] : TrendingUp;
+        const Icon = (stat.icon ? STAT_ICON_MAP[stat.icon] : undefined) ?? TrendingUp;
         const trendColor =
           stat.trend === "up"
             ? "text-emerald-600 dark:text-emerald-400"

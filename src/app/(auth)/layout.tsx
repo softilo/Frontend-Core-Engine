@@ -1,6 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { ThemeToggle } from "../../components/shared/ThemeToggle";
 import { siteConfig } from "../../config/site.config";
 
 export default function AuthLayout({
@@ -11,7 +12,10 @@ export default function AuthLayout({
   const brandHref = siteConfig.features.enablePublicLanding ? "/" : "/signin";
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12 dark:bg-slate-950">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12 dark:bg-slate-950">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle />
+      </div>
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <Link
