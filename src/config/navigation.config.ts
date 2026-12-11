@@ -66,6 +66,12 @@ export const adminNavItems: INavSection[] = [
         role: [IUserRole.ADMIN, IUserRole.SUPER_ADMIN],
       },
       {
+        title: "Activity Logs",
+        href: "/admin/dashboard/audit-logs",
+        icon: "Activity",
+        role: [IUserRole.ADMIN, IUserRole.SUPER_ADMIN],
+      },
+      {
         title: "Manage Admins",
         href: "/admin/dashboard/admins",
         icon: "Shield",
