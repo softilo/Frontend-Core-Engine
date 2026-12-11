@@ -84,7 +84,8 @@ const serverFetchHelper = async (
 
     return response;
   } catch (error) {
-    console.error("Server fetch network error:", error);
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`Server fetch network error (${endpoint}): ${message}`);
     return jsonErrorResponse(503, "Failed to connect to backend service");
   }
 };

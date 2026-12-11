@@ -158,7 +158,8 @@ export const requestTokenRefresh = (
       if (!response.ok) return null;
       return await extractAuthTokens(response);
     } catch (error) {
-      console.error("Token refresh failed:", error);
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`Token refresh failed: ${message}`);
       return null;
     }
   })().finally(() => {

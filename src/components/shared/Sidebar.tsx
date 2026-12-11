@@ -1,16 +1,18 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
   Box,
+  ChevronDown,
   CircleDot,
   Globe,
   HardDrive,
   KeyRound,
   LayoutDashboard,
+  Mail,
   Server,
   Settings,
   Shield,
@@ -22,6 +24,7 @@ import {
 } from "lucide-react";
 import { getNavItemsByRole } from "../../config/navigation.config";
 import { siteConfig } from "../../config/site.config";
+import type { INavItems } from "../../types/NavItem";
 import type { IAuthUser } from "../../types/user";
 import { usePermission } from "./PermissionProvider";
 
@@ -37,8 +40,42 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Activity,
   Box,
   HardDrive,
+  Mail,
   Server,
 };
+
+const SIDEBAR_STORAGE_KEY = `${siteConfig.appSlug}_sidebar_sections`;
+const SIDEBAR_STORAGE_EVENT = "sidebar-sections-change";
+const EMPTY_SECTIONS: Record<string, boolean> = {};
+
+let cachedRaw: string | null = null;
+let cachedParsed: Record<string, boolean> = EMPTY_SECTIONS;
+
+function getSectionsSnapshot(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (raw === cachedRaw) return cachedParsed;
+    cachedRaw = raw;
+    cachedParsed = raw ? (JSON.parse(raw) as Record<string, boolean>) : EMPTY_SECTIONS;
+    return cachedParsed;
+  } catch {
+    return EMPTY_SECTIONS;
+  }
+}
+
+function getServerSectionsSnapshot(): Record<string, boolean> {
+  return EMPTY_SECTIONS;
+}
+
+function subscribeSections(callback: () => void): () => void {
+  const handler = () => callback();
+  window.addEventListener("storage", handler);
+  window.addEventListener(SIDEBAR_STORAGE_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(SIDEBAR_STORAGE_EVENT, handler);
+  };
+}
 
 export interface SidebarProps {
   user: IAuthUser;
@@ -60,15 +97,39 @@ export function Sidebar({ user, isOpen, onClose }: SidebarProps) {
       .filter((section) => section.items.length > 0);
   }, [user.role, hasPermission]);
 
-  const isActiveHref = (href: string): boolean => {
-    if (href === "/") return pathname === "/";
-    return pathname === href || pathname.startsWith(`${href}/`);
+  const isActiveItem = useCallback(
+    (item: INavItems): boolean => {
+      if (item.matchPaths?.length) {
+        return item.matchPaths.some(
+          (p) => pathname === p || pathname.startsWith(`${p}/`)
+        );
+      }
+      if (item.href === "/") return pathname === "/";
+      return pathname === item.href || pathname.startsWith(`${item.href}/`);
+    },
+    [pathname]
+  );
+
+  const openSections = useSyncExternalStore(
+    subscribeSections,
+    getSectionsSnapshot,
+    getServerSectionsSnapshot
+  );
+
+  const toggleSection = (title: string, currentOpen: boolean) => {
+    const next = { ...openSections, [title]: !currentOpen };
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event(SIDEBAR_STORAGE_EVENT));
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
   };
 
   const navContent = (
     <div className="flex h-full flex-col bg-white dark:bg-slate-950">
       {/* Brand Header */}
-      <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5 dark:border-slate-800">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-5 dark:border-slate-800">
         <Link
           href="/"
           onClick={onClose}
@@ -96,58 +157,92 @@ export function Sidebar({ user, isOpen, onClose }: SidebarProps) {
       {/* Navigation Sections */}
       <nav
         aria-label="Dashboard navigation"
-        className="flex-1 space-y-6 overflow-y-auto px-3 py-5"
+        className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-3 py-4"
       >
-        {sections.map((section) => (
-          <div key={section.title}>
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              {section.title}
-            </p>
-            <ul className="space-y-1">
-              {section.items.map((item) => {
-                const Icon = ICON_MAP[item.icon] ?? CircleDot;
-                const active = isActiveHref(item.href);
+        {sections.map((section) => {
+          const autoExpand =
+            section.title === "Administration" && pathname.startsWith("/admin");
+          const isSectionOpen = section.collapsible
+            ? autoExpand || (openSections[section.title] ?? section.defaultOpen ?? true)
+            : true;
 
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={onClose}
-                      aria-current={active ? "page" : undefined}
-                      className={`group flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                        active
-                          ? "bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100"
-                      }`}
-                    >
-                      <span className="flex items-center gap-3 truncate">
-                        <Icon
-                          className={`h-4 w-4 shrink-0 ${
+          return (
+            <div key={section.title}>
+              {section.collapsible ? (
+                <button
+                  type="button"
+                  onClick={() => toggleSection(section.title, isSectionOpen)}
+                  aria-expanded={isSectionOpen}
+                  className="mb-1.5 flex w-full items-center justify-between rounded-md px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                >
+                  <span>{section.title}</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                      isSectionOpen ? "rotate-0" : "-rotate-90"
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              ) : (
+                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  {section.title}
+                </p>
+              )}
+
+              <div
+                className={`grid transition-all duration-200 ease-in-out ${
+                  isSectionOpen
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0"
+                }`}
+              >
+                <ul className="space-y-1 overflow-hidden">
+                  {section.items.map((item) => {
+                    const Icon = ICON_MAP[item.icon] ?? CircleDot;
+                    const active = isActiveItem(item);
+
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={onClose}
+                          aria-current={active ? "page" : undefined}
+                          className={`group flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                             active
-                              ? "text-[var(--color-primary)]"
-                              : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"
+                              ? "bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
+                              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100"
                           }`}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{item.title}</span>
-                      </span>
+                        >
+                          <span className="flex items-center gap-3 truncate">
+                            <Icon
+                              className={`h-4 w-4 shrink-0 ${
+                                active
+                                  ? "text-[var(--color-primary)]"
+                                  : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{item.title}</span>
+                          </span>
 
-                      {item.badge !== undefined && (
-                        <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {item.badge}
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+                          {item.badge !== undefined && (
+                            <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {item.badge}
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
+          );
+        })}
       </nav>
 
       {/* Footer Role Badge */}
-      <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <div className="shrink-0 border-t border-slate-200 px-4 pt-3 pb-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
         <div className="flex items-center justify-between">
           <span className="truncate font-medium">{user.name || user.email}</span>
           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -161,7 +256,7 @@ export function Sidebar({ user, isOpen, onClose }: SidebarProps) {
   return (
     <>
       {/* Desktop Static Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block dark:border-slate-800">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 lg:flex dark:border-slate-800">
         {navContent}
       </aside>
 
@@ -173,7 +268,7 @@ export function Sidebar({ user, isOpen, onClose }: SidebarProps) {
             onClick={onClose}
             aria-hidden="true"
           />
-          <aside className="relative z-50 w-72 max-w-[85vw] border-r border-slate-200 shadow-2xl dark:border-slate-800">
+          <aside className="relative z-50 flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200 shadow-2xl dark:border-slate-800">
             {navContent}
           </aside>
         </div>

@@ -29,24 +29,6 @@ export const getCommonNavItems = (role: IUserRole): INavSection[] => {
           icon: "LayoutDashboard",
           role: ALL_ROLES,
         },
-        {
-          title: "My Profile",
-          href: "/my-profile",
-          icon: "User",
-          role: ALL_ROLES,
-        },
-        {
-          title: "Change Password",
-          href: "/change-password",
-          icon: "KeyRound",
-          role: ALL_ROLES,
-        },
-        {
-          title: "View Site",
-          href: "/",
-          icon: "Globe", // Lucide icon naming convention অনুযায়ী 'global' এর বদলে 'Globe' দেওয়া হয়েছে
-          role: ALL_ROLES,
-        },
       ],
     },
   ];
@@ -58,44 +40,35 @@ export const getCommonNavItems = (role: IUserRole): INavSection[] => {
 export const adminNavItems: INavSection[] = [
   {
     title: "Administration",
+    collapsible: true,
+    defaultOpen: false,
     items: [
       {
-        title: "All Users",
-        href: "/admin/dashboard/users",
+        title: "Users & Access",
+        href: "/admin/users",
         icon: "Users",
         role: [IUserRole.ADMIN, IUserRole.SUPER_ADMIN],
+        matchPaths: [
+          "/admin/users",
+          "/admin/dashboard/users",
+          "/admin/admins",
+          "/admin/dashboard/admins",
+          "/admin/roles",
+        ],
       },
       {
-        title: "Activity Logs",
-        href: "/admin/dashboard/audit-logs",
-        icon: "Activity",
-        role: [IUserRole.ADMIN, IUserRole.SUPER_ADMIN],
-      },
-      {
-        title: "Roles & Permissions",
-        href: "/admin/roles",
-        icon: "ShieldCheck",
-        role: [IUserRole.ADMIN, IUserRole.SUPER_ADMIN],
-        permission: "roles.manage",
-      },
-      {
-        title: "System & Backups",
-        href: "/admin/system",
-        icon: "HardDrive",
-        role: [IUserRole.ADMIN, IUserRole.SUPER_ADMIN],
-        permission: "system.manage",
-      },
-      {
-        title: "Manage Admins",
-        href: "/admin/dashboard/admins",
-        icon: "Shield",
-        role: [IUserRole.SUPER_ADMIN], // শুধুমাত্র Super Admin দেখতে পাবে
-      },
-      {
-        title: "System Settings",
-        href: "/admin/dashboard/settings",
+        title: "System & Settings",
+        href: "/admin/settings",
         icon: "Settings",
-        role: [IUserRole.SUPER_ADMIN],
+        role: [IUserRole.ADMIN, IUserRole.SUPER_ADMIN],
+        matchPaths: [
+          "/admin/settings",
+          "/admin/dashboard/settings",
+          "/admin/notifications",
+          "/admin/system",
+          "/admin/activity-logs",
+          "/admin/dashboard/audit-logs",
+        ],
       },
     ],
   },
