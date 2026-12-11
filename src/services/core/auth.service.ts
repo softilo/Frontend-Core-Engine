@@ -157,6 +157,31 @@ export const changePasswordAction = async (
   return parsed;
 };
 
+export const forgotPasswordAction = async (
+  email: string
+): Promise<IApiResponse> => {
+  const res = await serverFetch.post("/auth/forgot-password", {
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  return parseApiResponse(res);
+};
+
+export interface IResetPasswordPayload {
+  token: string;
+  newPassword: string;
+}
+
+export const resetPasswordAction = async (
+  payload: IResetPasswordPayload
+): Promise<IApiResponse> => {
+  const res = await serverFetch.post("/auth/reset-password", {
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseApiResponse(res);
+};
+
 export const logoutAction = async (): Promise<never> => {
   try {
     await serverFetch.post("/auth/logout");
