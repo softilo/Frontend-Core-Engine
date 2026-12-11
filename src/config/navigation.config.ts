@@ -1,6 +1,7 @@
 // আপনার User Role enum/type পাথ অনুযায়ী অ্যাডজাস্ট করে নিন
 
-import { getDefaultDashboard } from "../lib/auth-utils";
+import { getDefaultDashboard, isUserPortalDisabledRoute } from "../lib/auth-utils";
+import { siteConfig } from "./site.config";
 import { INavSection } from "../types/NavItem";
 import { IUserRole } from "../types/user";
 
@@ -144,7 +145,13 @@ export const getNavItemsByRole = (role: IUserRole): INavSection[] => {
   return combinedSections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => item.role.includes(role)),
+      items: section.items.filter(
+        (item) =>
+          item.role.includes(role) &&
+          // Feature flags: hide links to disabled zones
+          !isUserPortalDisabledRoute(item.href) &&
+          !(item.href === "/" && !siteConfig.features.enablePublicLanding)
+      ),
     }))
     .filter((section) => section.items.length > 0); // যে সেকশনে কোনো আইটেম নেই সেটি হাইড থাকবে
 };

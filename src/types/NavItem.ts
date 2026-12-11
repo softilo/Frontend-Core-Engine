@@ -1,4 +1,4 @@
-import { IUserRole } from "../user/user";
+import { IUserRole } from "./user";
 
 export interface INavItems {
     title: string,

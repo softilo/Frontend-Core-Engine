@@ -1,5 +1,5 @@
-import { IUserRole } from "../types/user";
-
+import { siteConfig } from "../config/site.config";
+import { IUserRole, type IAuthUser, type IJwtPayload } from "../types/user";
 
 export type RouteConfig = {
   exact: string[];
@@ -8,12 +8,20 @@ export type RouteConfig = {
 
 export type RouteOwner = IUserRole | "COMMON" | null;
 
+/** Well-known core routes */
+export const SIGNIN_ROUTE = "/signin";
+export const SIGNUP_ROUTE = "/signup";
+export const CHANGE_PASSWORD_ROUTE = "/change-password";
+export const MY_PROFILE_ROUTE = "/my-profile";
+export const ADMIN_DASHBOARD_ROUTE = "/admin/dashboard";
+export const USER_DASHBOARD_ROUTE = "/user/dashboard";
+
 /**
  * 1. Public Auth Routes (লগইন করা ইউজার এই রাউটগুলোতে গেলে ড্যাশবোর্ডে রিডাইরেক্ট হবে)
  */
 export const authRoutes: string[] = [
-  "/signin",
-  "/signup",
+  SIGNIN_ROUTE,
+  SIGNUP_ROUTE,
   "/forgot-password",
   "/reset-password",
 ];
@@ -22,11 +30,7 @@ export const authRoutes: string[] = [
  * 2. Common Protected Routes (যেকোনো লগইন করা ইউজার এক্সেস করতে পারবে)
  */
 export const commonProtectedRoutes: RouteConfig = {
-  exact: [
-    "/my-profile",
-    "/settings",
-    "/change-password",
-  ],
+  exact: [MY_PROFILE_ROUTE, "/settings", CHANGE_PASSWORD_ROUTE],
   patterns: [],
 };
 
@@ -34,11 +38,11 @@ export const commonProtectedRoutes: RouteConfig = {
  * 3. Role-Specific Protected Routes
  */
 export const superAdminProtectedRoutes: RouteConfig = {
-  exact: [
-    "/admin/dashboard/admins",
-    "/admin/dashboard/settings",
+  exact: [],
+  patterns: [
+    /^\/admin\/dashboard\/admins(\/.*)?$/,
+    /^\/admin\/dashboard\/settings(\/.*)?$/,
   ],
-  patterns: [],
 };
 
 export const adminProtectedRoutes: RouteConfig = {
@@ -52,10 +56,16 @@ export const userProtectedRoutes: RouteConfig = {
 };
 
 /**
+ * Helper: does `pathname` equal `base` or live under it (`/user` → `/user/x`, not `/users`)?
+ */
+export const isPathUnder = (pathname: string, base: string): boolean =>
+  pathname === base || pathname.startsWith(`${base}/`);
+
+/**
  * Helper: Check if current path is an auth page
  */
 export const isAuthRoute = (pathname: string): boolean => {
-  return authRoutes.includes(pathname);
+  return authRoutes.some((route) => isPathUnder(pathname, route));
 };
 
 /**
@@ -89,20 +99,29 @@ export const getRouteOwner = (pathname: string): RouteOwner => {
   return null; // Public route
 };
 
+/** Helper: does this route require an authenticated session? */
+export const isProtectedRoute = (pathname: string): boolean =>
+  getRouteOwner(pathname) !== null;
+
 /**
- * Get default landing dashboard based on user role
+ * Get default landing dashboard based on user role.
+ * Respects `siteConfig.features.enableUserPortal`: when the user portal is
+ * disabled, USER-role accounts land on their profile instead of a blocked
+ * `/user/*` route (prevents redirect loops in Private CRM mode).
  */
 export const getDefaultDashboard = (role: IUserRole): string => {
   switch (role) {
     case IUserRole.SUPER_ADMIN:
     case IUserRole.ADMIN:
-      return "/admin/dashboard";
+      return ADMIN_DASHBOARD_ROUTE;
 
     case IUserRole.USER:
-      return "/user/dashboard";
+      return siteConfig.features.enableUserPortal
+        ? USER_DASHBOARD_ROUTE
+        : MY_PROFILE_ROUTE;
 
     default:
-      return "/signin";
+      return SIGNIN_ROUTE;
   }
 };
 
@@ -134,4 +153,78 @@ export const canAccessRoute = (
     default:
       return false;
   }
+};
+
+// ── Feature-flag aware route checks (driven by siteConfig.features) ─────────
+
+/** `/signup` is disabled when public signup is turned off. */
+export const isSignupDisabledRoute = (pathname: string): boolean =>
+  !siteConfig.features.allowPublicSignup && isPathUnder(pathname, SIGNUP_ROUTE);
+
+/** `/user/*` is disabled when the user portal is turned off. */
+export const isUserPortalDisabledRoute = (pathname: string): boolean =>
+  !siteConfig.features.enableUserPortal && isPathUnder(pathname, "/user");
+
+/** `/` is disabled when the public landing page is turned off. */
+export const isLandingDisabledRoute = (pathname: string): boolean =>
+  !siteConfig.features.enablePublicLanding && pathname === "/";
+
+/** Should this user be forced to `/change-password` right now? */
+export const mustForcePasswordChange = (
+  user: Pick<IAuthUser, "mustChangePassword"> | null | undefined
+): boolean =>
+  Boolean(
+    siteConfig.features.requirePasswordChangeOnFirstLogin &&
+      user?.mustChangePassword === true
+  );
+
+// ── Session helpers ─────────────────────────────────────────────────────────
+
+const isUserRole = (value: unknown): value is IUserRole =>
+  typeof value === "string" &&
+  (Object.values(IUserRole) as string[]).includes(value);
+
+/**
+ * Normalize a raw backend JWT payload into `IAuthUser`.
+ * Returns `null` when the payload lacks an id or a known role.
+ */
+export const normalizeAuthUser = (payload: IJwtPayload): IAuthUser | null => {
+  const id = payload.id ?? payload.userId ?? payload.sub;
+  if (!id || !isUserRole(payload.role)) return null;
+
+  return {
+    id,
+    name: payload.name ?? "",
+    email: payload.email ?? "",
+    role: payload.role,
+    avatar: payload.avatar,
+    mustChangePassword: payload.mustChangePassword === true,
+  };
+};
+
+/**
+ * Validate a `callbackUrl` to prevent open redirects. Only same-origin,
+ * absolute paths are accepted, and the role must be allowed to access them.
+ * Falls back to the role's default dashboard.
+ */
+export const getSafeRedirectPath = (
+  callbackUrl: string | null | undefined,
+  role: IUserRole
+): string => {
+  const fallback = getDefaultDashboard(role);
+  if (!callbackUrl) return fallback;
+  if (!callbackUrl.startsWith("/") || callbackUrl.startsWith("//") || callbackUrl.includes("\\")) {
+    return fallback;
+  }
+
+  const pathname = callbackUrl.split(/[?#]/)[0];
+  if (
+    isAuthRoute(pathname) ||
+    isUserPortalDisabledRoute(pathname) ||
+    !canAccessRoute(role, getRouteOwner(pathname))
+  ) {
+    return fallback;
+  }
+
+  return callbackUrl;
 };

@@ -1,175 +1,107 @@
+import { BACKEND_COOKIE_NAMES } from "./cookieOptions";
+import { buildBackendUrl, requestTokenRefresh } from "./backendAuth";
+import { getAccessToken, getRefreshToken, setAuthTokens } from "./tokenHandler";
 
-import { getDefaultCookieOptions } from "./cookieOptions"
-import { getCookies, setCookie } from "./tokenHandler"
+/**
+ * Server-side fetch wrapper for the backend API.
+ * - Reads tokens from the app-namespaced cookies (`<appSlug>_access_token` …)
+ * - Forwards them to the backend using the backend's own cookie names
+ * - On `401`, refreshes the access token once (de-duplicated) and retries
+ */
 
-const parseSetCookie = (cookie: string): Record<string, string> => {
-    const parsed: Record<string, string> = {}
-    for (const part of cookie.split(";")) {
-        const separatorIndex = part.indexOf("=")
-        if (separatorIndex === -1) continue
-
-        const key = part.slice(0, separatorIndex).trim()
-        if (key) parsed[key] = part.slice(separatorIndex + 1).trim()
-    }
-    return parsed
+interface ITokenOverride {
+  accessToken: string | null;
+  refreshToken: string | null;
 }
 
+const jsonErrorResponse = (status: number, message: string): Response =>
+  new Response(JSON.stringify({ success: false, message }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 
-const BackendURL =
-    process.env.BACKEND_URL ?? process.env.NEXT_PUBLIC_BACKEND_URL
+const buildAuthCookieHeader = (
+  accessToken: string | null,
+  refreshToken: string | null
+): string | null => {
+  const parts = [
+    accessToken ? `${BACKEND_COOKIE_NAMES.accessToken}=${accessToken}` : null,
+    refreshToken ? `${BACKEND_COOKIE_NAMES.refreshToken}=${refreshToken}` : null,
+  ].filter(Boolean);
 
-const buildRequestUrl = (endpoint: string): string | null => {
-    if (!BackendURL) {
-        return null
-    }
-
-    try {
-        const normalizedBase = BackendURL.endsWith("/")
-            ? BackendURL
-            : `${BackendURL}/`
-        const normalizedEndpoint = endpoint.startsWith("/")
-            ? endpoint.slice(1)
-            : endpoint
-
-        return new URL(normalizedEndpoint, normalizedBase).toString()
-    } catch {
-        return null
-    }
-}
-
-const refreshAccessToken = async (): Promise<string | null> => {
-    const refreshToken = await getCookies("refreshToken")
-    if (!refreshToken) return null
-
-    const requestUrl = buildRequestUrl("/auth/refresh-token")
-    if (!requestUrl) return null
-
-    const res = await fetch(requestUrl, {
-        method: "POST",
-        headers: {
-            Cookie: `refreshToken=${refreshToken}`,
-        },
-        cache: "no-store",
-    })
-
-    if (!res.ok) return null
-
-    let accessTokenObject: Record<string, string | undefined> | null = null
-    let refreshTokenObject: Record<string, string | undefined> | null = null
-
-    const setCookieHeaders = res.headers.getSetCookie()
-    if (setCookieHeaders?.length) {
-        for (const cookie of setCookieHeaders) {
-            const parsedCookie = parseSetCookie(cookie)
-            if (parsedCookie.accessToken) accessTokenObject = parsedCookie
-            if (parsedCookie.refreshToken) refreshTokenObject = parsedCookie
-        }
-    }
-
-    if (!accessTokenObject?.accessToken) return null
-
-    try {
-        await setCookie("accessToken", accessTokenObject.accessToken, {
-            ...getDefaultCookieOptions(),
-            maxAge: Number(accessTokenObject["max-age"]) || 3600,
-        })
-
-        if (refreshTokenObject?.refreshToken) {
-            await setCookie("refreshToken", refreshTokenObject.refreshToken, {
-                ...getDefaultCookieOptions(),
-                maxAge: Number(refreshTokenObject["max-age"]) || 7776000,
-            })
-        }
-    } catch (error) {
-        console.warn("Unable to update cookies in this context:", error)
-    }
-
-    return accessTokenObject.accessToken
-}
+  return parts.length > 0 ? parts.join("; ") : null;
+};
 
 const serverFetchHelper = async (
-    endpoint: string,
-    options: RequestInit,
-    allowRetry = true
+  endpoint: string,
+  options: RequestInit,
+  tokenOverride?: ITokenOverride
 ): Promise<Response> => {
-    const { headers, ...restOptions } = options
-    const accessToken = await getCookies("accessToken")
-    const refreshToken = await getCookies("refreshToken")
-    const requestUrl = buildRequestUrl(endpoint)
+  const { headers, ...restOptions } = options;
+  const isRetry = Boolean(tokenOverride);
 
-    if (!requestUrl) {
-        console.error("Server fetch error: Backend URL is missing or invalid")
-        return new Response(
-            JSON.stringify({
-                success: false,
-                message: "Backend URL is missing or invalid",
-            }),
-            {
-                status: 500,
-                headers: { "Content-Type": "application/json" },
-            }
-        )
-    }
+  const accessToken = tokenOverride ? tokenOverride.accessToken : await getAccessToken();
+  const refreshToken = tokenOverride ? tokenOverride.refreshToken : await getRefreshToken();
 
-    const requestHeaders = new Headers(headers)
-    const authCookies = [
-        accessToken ? `accessToken=${accessToken}` : null,
-        refreshToken ? `refreshToken=${refreshToken}` : null,
-    ].filter(Boolean)
+  const requestUrl = buildBackendUrl(endpoint);
+  if (!requestUrl) {
+    console.error("Server fetch error: Backend URL is missing or invalid");
+    return jsonErrorResponse(500, "Backend URL is missing or invalid");
+  }
 
-    if (authCookies.length > 0) {
-        requestHeaders.set("Cookie", authCookies.join("; "))
-    }
+  const requestHeaders = new Headers(headers);
+  const authCookieHeader = buildAuthCookieHeader(accessToken, refreshToken);
+  if (authCookieHeader) {
+    requestHeaders.set("Cookie", authCookieHeader);
+  }
 
-    try {
-        const response = await fetch(requestUrl, {
-            headers: requestHeaders,
-            cache: restOptions.cache ?? "no-store",
-            ...restOptions
-        })
-        if (response.status === 401 && refreshToken && allowRetry) {
-            const newAccessToken = await refreshAccessToken()
-            if (newAccessToken) {
-                const retryHeaders = new Headers(headers)
-                retryHeaders.set(
-                    "Cookie",
-                    [
-                        `accessToken=${newAccessToken}`,
-                        refreshToken ? `refreshToken=${refreshToken}` : null,
-                    ]
-                        .filter(Boolean)
-                        .join("; ")
-                )
-                return serverFetchHelper(endpoint, { ...restOptions, headers: retryHeaders }, false)
-            }
+  try {
+    const response = await fetch(requestUrl, {
+      cache: "no-store",
+      ...restOptions,
+      headers: requestHeaders,
+    });
+
+    if (response.status === 401 && refreshToken && !isRetry) {
+      const tokens = await requestTokenRefresh(refreshToken);
+
+      if (tokens) {
+        try {
+          await setAuthTokens(tokens);
+        } catch {
+          // Cookies are read-only during Server Component render. The retry
+          // below still succeeds; the proxy refreshes cookies on next navigation.
         }
-        return response
-    } catch (error) {
-        console.error("Server fetch network error:", error)
-        return new Response(
-            JSON.stringify({
-                success: false,
-                message: "Failed to connect to backend service",
-            }),
-            {
-                status: 503,
-                headers: { "Content-Type": "application/json" },
-            }
-        )
+
+        // Retry with the fresh token explicitly (do NOT re-read cookies,
+        // as the write above may not be visible in this request).
+        return serverFetchHelper(endpoint, options, {
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken ?? refreshToken,
+        });
+      }
     }
 
-
-}
+    return response;
+  } catch (error) {
+    console.error("Server fetch network error:", error);
+    return jsonErrorResponse(503, "Failed to connect to backend service");
+  }
+};
 
 export const serverFetch = {
-    get: async (endpoint: string, options: RequestInit = {}): Promise<Response> => serverFetchHelper(endpoint, { ...options, method: "GET" }),
+  get: (endpoint: string, options: RequestInit = {}): Promise<Response> =>
+    serverFetchHelper(endpoint, { ...options, method: "GET" }),
 
-    post: async (endpoint: string, options: RequestInit = {}): Promise<Response> => serverFetchHelper(endpoint, { ...options, method: "POST" }),
+  post: (endpoint: string, options: RequestInit = {}): Promise<Response> =>
+    serverFetchHelper(endpoint, { ...options, method: "POST" }),
 
-    put: async (endpoint: string, options: RequestInit = {}): Promise<Response> => serverFetchHelper(endpoint, { ...options, method: "PUT" }),
+  put: (endpoint: string, options: RequestInit = {}): Promise<Response> =>
+    serverFetchHelper(endpoint, { ...options, method: "PUT" }),
 
-    patch: async (endpoint: string, options: RequestInit = {}): Promise<Response> => serverFetchHelper(endpoint, { ...options, method: "PATCH" }),
+  patch: (endpoint: string, options: RequestInit = {}): Promise<Response> =>
+    serverFetchHelper(endpoint, { ...options, method: "PATCH" }),
 
-    delete: async (endpoint: string, options: RequestInit = {}): Promise<Response> => serverFetchHelper(endpoint, { ...options, method: "DELETE" }),
-
-}
+  delete: (endpoint: string, options: RequestInit = {}): Promise<Response> =>
+    serverFetchHelper(endpoint, { ...options, method: "DELETE" }),
+};
