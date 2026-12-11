@@ -52,7 +52,7 @@ export interface ISiteConfig {
 
 export const siteConfig: ISiteConfig = {
   // ── Identity & Branding ───────────────────────────────────────────────────
-  appName: "FDE Core",
+  appName: "Core Engine",
   appSlug: "fde_core",
   description:
     "Frontend Core Engine — a configurable foundation for SaaS portals and internal business software.",
