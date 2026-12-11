@@ -8,8 +8,10 @@ import {
   Box,
   CircleDot,
   Globe,
+  HardDrive,
   KeyRound,
   LayoutDashboard,
+  Server,
   Settings,
   Shield,
   ShieldCheck,
@@ -34,6 +36,8 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Settings,
   Activity,
   Box,
+  HardDrive,
+  Server,
 };
 
 export interface SidebarProps {

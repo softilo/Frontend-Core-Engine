@@ -79,6 +79,13 @@ export const adminNavItems: INavSection[] = [
         permission: "roles.manage",
       },
       {
+        title: "System & Backups",
+        href: "/admin/system",
+        icon: "HardDrive",
+        role: [IUserRole.ADMIN, IUserRole.SUPER_ADMIN],
+        permission: "system.manage",
+      },
+      {
         title: "Manage Admins",
         href: "/admin/dashboard/admins",
         icon: "Shield",
