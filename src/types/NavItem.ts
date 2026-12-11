@@ -7,7 +7,10 @@ export interface INavItems {
     badge?: string | number
     description?: string;
     role: IUserRole[]
+    permission?: string;
 }
+
+export type INavItem = INavItems;
 
 export interface INavSection {
     title: string;

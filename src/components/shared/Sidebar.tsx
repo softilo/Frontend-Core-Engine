@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Settings,
   Shield,
+  ShieldCheck,
   User,
   Users,
   X,
@@ -20,6 +21,7 @@ import {
 import { getNavItemsByRole } from "../../config/navigation.config";
 import { siteConfig } from "../../config/site.config";
 import type { IAuthUser } from "../../types/user";
+import { usePermission } from "./PermissionProvider";
 
 const ICON_MAP: Record<string, LucideIcon> = {
   LayoutDashboard,
@@ -28,6 +30,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Globe,
   Users,
   Shield,
+  ShieldCheck,
   Settings,
   Activity,
   Box,
@@ -41,7 +44,17 @@ export interface SidebarProps {
 
 export function Sidebar({ user, isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const sections = useMemo(() => getNavItemsByRole(user.role), [user.role]);
+  const { hasPermission } = usePermission();
+  const sections = useMemo(() => {
+    return getNavItemsByRole(user.role)
+      .map((section) => ({
+        ...section,
+        items: section.items.filter(
+          (item) => !item.permission || hasPermission(item.permission)
+        ),
+      }))
+      .filter((section) => section.items.length > 0);
+  }, [user.role, hasPermission]);
 
   const isActiveHref = (href: string): boolean => {
     if (href === "/") return pathname === "/";

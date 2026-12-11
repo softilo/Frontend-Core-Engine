@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useMemo, useState } from "react";
-import { Ban, CheckCircle2, UserPlus } from "lucide-react";
+import { Ban, CheckCircle2, ShieldCheck, UserPlus } from "lucide-react";
 import { formatDateTime, getInitials } from "../../../../lib/formatters";
 import {
   getUsersList,
@@ -13,6 +13,7 @@ import { ConfirmModal } from "../../../common/feedback/ConfirmModal";
 import { FormSelect, type ISelectOption } from "../../../common/form/FormSelect";
 import { DataTable, type IDataTableColumn } from "../../../common/table/DataTable";
 import { InviteUserModal } from "./InviteUserModal";
+import { UserAccessModal } from "./UserAccessModal";
 
 export interface UserManagementTableProps {
   currentUserId: string;
@@ -68,6 +69,7 @@ export function UserManagementTable({
   } | null>(null);
 
   const [isInviteOpen, setIsInviteOpen] = useState(false);
+  const [accessUser, setAccessUser] = useState<IUser | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [isMutating, setIsMutating] = useState(false);
 
@@ -233,34 +235,49 @@ export function UserManagementTable({
       className: "text-right",
       cell: (row) => {
         const isSelf = row.id === currentUserId;
+        const isProtectedSuperAdmin =
+          row.role === IUserRole.SUPER_ADMIN &&
+          currentUserRole !== IUserRole.SUPER_ADMIN;
         const isBlocked = row.status === IUserStatus.BLOCKED;
         const nextStatus = isBlocked ? IUserStatus.ACTIVE : IUserStatus.BLOCKED;
 
         return (
-          <button
-            type="button"
-            disabled={isSelf}
-            onClick={() =>
-              setPendingAction({ type: "status", user: row, nextStatus })
-            }
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-              isBlocked
-                ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
-                : "border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
-            }`}
-          >
-            {isBlocked ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Activate
-              </>
-            ) : (
-              <>
-                <Ban className="h-3.5 w-3.5" />
-                Block
-              </>
-            )}
-          </button>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={isProtectedSuperAdmin}
+              onClick={() => setAccessUser(row)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Manage Access
+            </button>
+
+            <button
+              type="button"
+              disabled={isSelf}
+              onClick={() =>
+                setPendingAction({ type: "status", user: row, nextStatus })
+              }
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                isBlocked
+                  ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
+                  : "border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+              }`}
+            >
+              {isBlocked ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Activate
+                </>
+              ) : (
+                <>
+                  <Ban className="h-3.5 w-3.5" />
+                  Block
+                </>
+              )}
+            </button>
+          </div>
         );
       },
     },
@@ -352,6 +369,17 @@ export function UserManagementTable({
             type: "success",
             text: "User invited successfully.",
           });
+          fetchUsers();
+        }}
+      />
+
+      <UserAccessModal
+        isOpen={Boolean(accessUser)}
+        user={accessUser}
+        currentUserId={currentUserId}
+        onClose={() => setAccessUser(null)}
+        onSuccess={(message) => {
+          setFeedback({ type: "success", text: message });
           fetchUsers();
         }}
       />
